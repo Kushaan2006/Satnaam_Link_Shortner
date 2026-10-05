@@ -33,6 +33,7 @@ PostgreSQL, Redis
 
 ## Architecture
 
+LinklyWinkly uses Layered Architecture.
 The project uses a React frontend connected to an Express backend.
 
 PostgreSQL stores users, URLs, and analytics, while Redis is used for caching URLs, storing refresh sessions, and rate limiting.
