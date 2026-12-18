@@ -32,10 +32,11 @@ Frontend (`cd frontend`):
 
 All routes are mounted under `/api` (`/api/auth`, `/api/urls`, `/api/health`).
 
-### Redis (Upstash REST client) has three roles
+### Redis (Upstash REST client) has four roles
 1. **URL cache**: key `url:<shortUrl>` → `{ id, url, passwordHash }`, TTL 6h, capped at the link's remaining time before `expiresAt`. The cache-hit path in `services/getOriginalUrl.js` skips the DB entirely, so it relies on the TTL cap for expiry. Anything that changes or deletes a URL must also invalidate this key.
 2. **Refresh sessions**: key `session:<sha256(refreshToken)>` → userId, 30-day TTL (`services/sessionService.js`). Only the hash is stored.
 3. **Rate limiting**: `middleware/rateLimiter.js`, an INCR + EXPIRE fixed window per IP (login, signup, refresh) or per user (create URL; needs `checkAuth` to run first). The limiters **fail open**: if Redis errors, the request is let through.
+4. **Pending clicks**: hash `clicks:pending:<urlId>`, field = UTC day `YYYY-MM-DD`, value = clicks not yet saved to Postgres (see Analytics).
 
 The Upstash client serializes/deserializes JSON automatically, so `redis.get` returns objects.
 
@@ -48,7 +49,9 @@ The Upstash client serializes/deserializes JSON automatically, so `redis.get` re
 Short links are resolved **on the frontend**: the catch-all route `/:url` renders `pages/RedirectPage.tsx`, which calls `POST /api/urls/:shortLink` (with an optional `{ password }` body). The backend returns JSON `{ passwordProtected, url? }`, and the page navigates the browser itself. The old `GET /:shortLink` server route in `server.js` is commented out. Because `/urls/:shortLink` is a catch-all POST, define new `/api/urls` POST routes before it in `routes/urlRoutes.js`.
 
 ### Analytics
-`Clicks` stores one row per URL per UTC day (`@@unique([urlId, date])`); `services/recordClick.js` upserts and increments it. `getOriginalUrl` **awaits** `recordClick` (deliberately, since commit 5548239), so a click-write failure fails the redirect. Clicks are recorded only after password/expiry checks pass. Analytics stats (totals, best day, etc.) are computed in the frontend from the raw daily rows returned by `GET /api/urls/:id/analytics`, which checks that the user owns the URL.
+`Clicks` stores one row per URL per UTC day (`@@unique([urlId, date])`). A redirect never writes to Postgres: `services/recordClick.js` does one Redis `HINCRBY` on the link's pending-clicks hash. `getOriginalUrl` **awaits** it (deliberately, since commit 5548239: on serverless hosts a fire-and-forget write can be killed after the response), so a Redis failure fails the redirect. Clicks are recorded only after password/expiry checks pass.
+
+Pending clicks reach Postgres when they are read, with no cron or host-specific hook: `getAllUrls` and `getAnalysis` first call `services/flushPendingClicks.js`, which atomically takes each link's hash (`MULTI` HGETALL + DEL, so concurrent flushes can't double count), upserts all its days in one Prisma `$transaction`, and puts the counts back in Redis if that fails. It never throws; a failed flush is logged and retried on the next read. Anything that reports click counts must call it first. Analytics stats (totals, best day, etc.) are computed in the frontend from the raw daily rows returned by `GET /api/urls/:id/analytics`, which checks that the user owns the URL.
 
 ### Data model (`backend/prisma/schema.prisma`)
 `User` (has a `loginType` enum `EMAIL | GOOGLE`; only email login is implemented) → `Url` (`shortUrl` unique, optional `expiresAt` and bcrypt `passwordHash`) → `Clicks`. Prisma 7 uses the `@prisma/adapter-pg` driver adapter (`config/prisma.js`), and the datasource URL is set in `prisma.config.ts`, not in the schema.
