@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "test": "node --test --experimental-test-module-mocks \"tests/**/*.test.js\"",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "bench:latency": "node benchmarks/run.js redirect-latency",
+    "bench:accuracy": "node benchmarks/run.js click-accuracy"
   },
   "keywords": [],
   "author": "",
