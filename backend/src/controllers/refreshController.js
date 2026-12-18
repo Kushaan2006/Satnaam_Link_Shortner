@@ -1,5 +1,6 @@
-import { getSession } from "../services/sessionService.js";
+import { deleteSession, getSession } from "../services/sessionService.js";
 import { generateAccessToken } from "../utils/generateTokens.js";
+import { refreshCookieOptions } from "../utils/cookieOptions.js";
 import prisma from "../config/prisma.js";
 
 export const refreshController = async (req, res) => {
@@ -27,6 +28,16 @@ export const refreshController = async (req, res) => {
         email: true,
       },
     });
+
+    // The session can outlive the user (e.g. the account was deleted).
+    // Drop the orphaned session so the client stops retrying with it.
+    if (!user) {
+      await deleteSession(refreshToken);
+      res.clearCookie("refreshToken", refreshCookieOptions);
+      return res.status(401).json({
+        message: "Invalid or Session Expired",
+      });
+    }
 
     const accessToken = generateAccessToken(Number(userId));
 

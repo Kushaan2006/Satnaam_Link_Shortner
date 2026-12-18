@@ -1,15 +1,7 @@
 import { userLogin, userSignUp } from "../services/authService.js";
 import { createSession, deleteSession } from "../services/sessionService.js";
 import { generateAccessToken } from "../utils/generateTokens.js";
-
-const isProduction = process.env.NODE_ENV === "production";
-
-const refreshCookieOptions = {
-  httpOnly: true,
-  secure: isProduction,
-  sameSite: isProduction ? "none" : "lax",
-  maxAge: 30 * 24 * 60 * 60 * 1000,
-};
+import { refreshCookieOptions } from "../utils/cookieOptions.js";
 
 export const signUpController = async (req, res) => {
   try {

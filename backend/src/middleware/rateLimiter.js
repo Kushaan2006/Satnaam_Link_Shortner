@@ -1,14 +1,24 @@
 import redis from "../config/redis.js";
 
+// Counts one hit in a fixed window and returns the new count.
+// INCR and EXPIRE run in one MULTI transaction, so a key can never be left
+// without a TTL (which would lock the client out for good). EXPIRE ... NX
+// only sets the TTL when the key has none, so the window is not extended on
+// every hit, and keys stuck without a TTL get one again.
+const countHit = async (key, windowSeconds) => {
+  const [count] = await redis
+    .multi()
+    .incr(key)
+    .expire(key, windowSeconds, "NX")
+    .exec();
+  return count;
+};
+
 export const loginLimiter = async (req, res, next) => {
   try {
     const ip = req.ip;
     const key = `rateLimit:login:${ip}`;
-    const count = await redis.incr(key);
-
-    if (count == 1) {
-      await redis.expire(key, 10 * 60);
-    }
+    const count = await countHit(key, 10 * 60);
 
     if (count > 5) {
       console.log(`Login Limiter: ${ip}'s Limit Exceeded`);
@@ -29,11 +39,7 @@ export const signUpLimiter = async (req, res, next) => {
   try {
     const ip = req.ip;
     const key = `rateLimit:signup:${ip}`;
-    const count = await redis.incr(key);
-
-    if (count === 1) {
-      await redis.expire(key, 60 * 60);
-    }
+    const count = await countHit(key, 60 * 60);
 
     if (count > 5) {
       console.log(`Signup Limiter: ${ip}'s limit exceeded`);
@@ -54,11 +60,7 @@ export const refreshLimiter = async (req, res, next) => {
   try {
     const ip = req.ip;
     const key = `rateLimit:refresh:${ip}`;
-    const count = await redis.incr(key);
-
-    if (count === 1) {
-      await redis.expire(key, 5);
-    }
+    const count = await countHit(key, 5);
 
     if (count > 5) {
       console.log(`Refresh Limiter: ${ip}'s limit exceeded`);
@@ -78,11 +80,7 @@ export const createUrlLimiter = async (req, res, next) => {
   try {
     const id = req.user.id;
     const key = `rateLimit:createUrl:${id}`;
-    const count = await redis.incr(key);
-
-    if (count === 1) {
-      await redis.expire(key, 30);
-    }
+    const count = await countHit(key, 30);
 
     if (count > 5) {
       console.log(`CreateUrl Limiter: ${id}'s limit exceeded`);

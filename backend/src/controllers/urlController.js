@@ -1,11 +1,13 @@
 import { createShortUrl } from "../services/urlService.js";
+import { validateCustomSlug, validateUrl } from "../utils/validateInput.js";
 
 export const createUrl = async (req, res) => {
   try {
     const { url, custom, expiry, hasPassword, password } = req.body;
-    if (!url || !url.trim()) {
+    const inputError = validateUrl(url) ?? validateCustomSlug(custom);
+    if (inputError) {
       return res.status(400).json({
-        message: "URL is missing",
+        message: inputError,
       });
     }
 
@@ -34,7 +36,7 @@ export const createUrl = async (req, res) => {
     }
 
     const result = await createShortUrl(
-      url,
+      url.trim(),
       custom,
       req.user.id,
       expiryDate,
