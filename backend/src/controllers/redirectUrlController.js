@@ -1,4 +1,5 @@
 import { getOriginalUrl } from "../services/getOriginalUrl.js";
+import { isSafeRedirectUrl } from "../utils/validateInput.js";
 
 export const redirectUrl = async (req, res) => {
   try {
@@ -10,6 +11,15 @@ export const redirectUrl = async (req, res) => {
     const originalUrl = await getOriginalUrl(shortLink, password);
     if (!originalUrl) {
       return res.status(404).json({ message: "Short URL not found ;-;" });
+    }
+
+    // Links created before URL validation existed may hold a javascript:
+    // or other non-http(s) URL; never hand those to the browser.
+    if (originalUrl.url !== undefined && !isSafeRedirectUrl(originalUrl.url)) {
+      console.log(`${shortLink} - BLOCKED unsafe destination`);
+      return res
+        .status(403)
+        .json({ message: "This link's destination is not allowed" });
     }
 
     if (!originalUrl.passwordProtected) {

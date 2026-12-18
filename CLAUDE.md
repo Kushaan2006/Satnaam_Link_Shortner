@@ -54,7 +54,7 @@ Short links are resolved **on the frontend**: the catch-all route `/:url` render
 `User` (has a `loginType` enum `EMAIL | GOOGLE`; only email login is implemented) → `Url` (`shortUrl` unique, optional `expiresAt` and bcrypt `passwordHash`) → `Clicks`. Prisma 7 uses the `@prisma/adapter-pg` driver adapter (`config/prisma.js`), and the datasource URL is set in `prisma.config.ts`, not in the schema.
 
 ### Deployment
-Both apps deploy to Vercel. `frontend/vercel.json` proxies `/api/*` to the backend deployment and rewrites SPA routes (`/dashboard`, `/analytics/*`, `/:url`) to `index.html`. Adding a new top-level frontend route needs a matching rewrite there.
+Both apps deploy to Vercel. `frontend/vercel.json` proxies `/api/*` to the backend deployment and rewrites SPA routes (`/dashboard`, `/analytics/*`, `/:url`) to `index.html`. Adding a new top-level frontend route needs a matching rewrite there, and its name added to `RESERVED_SLUGS` in `backend/src/utils/validateInput.js` so no custom short link can shadow it.
 
 ## Testing conventions
 
